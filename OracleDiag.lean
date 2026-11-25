@@ -975,26 +975,40 @@ theorem leftMove_wCfgL (xs k) : leftMove (wCfgL xs k) = wCfgL xs (k + 1) := rfl
 
 -- ─────────── 機器過渡 ───────────
 
+/-- 定案機器（13 條目）：
+   0–3: q0 同步走帶（x、y 同右移；寫 y 位元入 w 並右移）
+   4,5: x 空白 ∧ y 位元 → q4 拒絕（長度不符）
+   6,7: x 位元 ∧ y 空白 → q4 拒絕（長度不符）
+   8: 雙空白 → q11（長度相符已驗證；w 左移一格）
+   9,10: q11 掃描 w 讀頭向左
+   11: q11 ∧ w 空白 → q13
+   12: q13（歸位右移）→ q12 查詢 -/
 def npProg : Program :=
-  [ { q := 0, a := none, b := some (some false), d := none, q' := 0,
-      mx := false, my := true, mw := Move.R, wd := some (some false) },
-    { q := 0, a := none, b := some (some true), d := none, q' := 0,
-      mx := false, my := true, mw := Move.R, wd := some (some true) },
-    { q := 0, a := none, b := some none, d := none, q' := 11,
+  [ { q := (0 : Nat), a := some (some false), b := some (some false), d := none, q' := (0 : Nat),
+      mx := true, my := true, mw := Move.R, wd := some (some false) },
+    { q := (0 : Nat), a := some (some true), b := some (some false), d := none, q' := (0 : Nat),
+      mx := true, my := true, mw := Move.R, wd := some (some false) },
+    { q := (0 : Nat), a := some (some false), b := some (some true), d := none, q' := (0 : Nat),
+      mx := true, my := true, mw := Move.R, wd := some (some true) },
+    { q := (0 : Nat), a := some (some true), b := some (some true), d := none, q' := (0 : Nat),
+      mx := true, my := true, mw := Move.R, wd := some (some true) },
+    { q := (0 : Nat), a := some none, b := some (some false), d := none, q' := (4 : Nat),
       mx := false, my := false, mw := Move.N, wd := none },
-    { q := 11, a := none, b := none, d := some none, q' := 11,
+    { q := (0 : Nat), a := some none, b := some (some true), d := none, q' := (4 : Nat),
+      mx := false, my := false, mw := Move.N, wd := none },
+    { q := (0 : Nat), a := some (some false), b := some none, d := none, q' := (4 : Nat),
+      mx := false, my := false, mw := Move.N, wd := none },
+    { q := (0 : Nat), a := some (some true), b := some none, d := none, q' := (4 : Nat),
+      mx := false, my := false, mw := Move.N, wd := none },
+    { q := (0 : Nat), a := some none, b := some none, d := none, q' := (11 : Nat),
       mx := false, my := false, mw := Move.L, wd := none },
-    { q := 11, a := some (some false), b := none, d := some (some false), q' := 11,
-      mx := true, my := false, mw := Move.L, wd := none },
-    { q := 11, a := some (some true), b := none, d := some (some false), q' := 11,
-      mx := true, my := false, mw := Move.L, wd := none },
-    { q := 11, a := some (some false), b := none, d := some (some true), q' := 11,
-      mx := true, my := false, mw := Move.L, wd := none },
-    { q := 11, a := some (some true), b := none, d := some (some true), q' := 11,
-      mx := true, my := false, mw := Move.L, wd := none },
-    { q := 11, a := some none, b := none, d := some none, q' := 13,
+    { q := (11 : Nat), a := none, b := none, d := some (some false), q' := (11 : Nat),
+      mx := false, my := false, mw := Move.L, wd := none },
+    { q := (11 : Nat), a := none, b := none, d := some (some true), q' := (11 : Nat),
+      mx := false, my := false, mw := Move.L, wd := none },
+    { q := (11 : Nat), a := none, b := none, d := some none, q' := (13 : Nat),
       mx := false, my := false, mw := Move.N, wd := none },
-    { q := 13, a := none, b := none, d := some none, q' := 12,
+    { q := (13 : Nat), a := none, b := none, d := none, q' := (12 : Nat),
       mx := false, my := false, mw := Move.R, wd := none } ]
 
 def npOp : OracleProgram := { prog := npProg, qQ := 12, qT := 1, qF := 4 }
@@ -1008,20 +1022,7 @@ theorem stepO_neQ {op : OracleProgram} {O : Oracle} {c : Config}
   unfold stepO
   rw [if_neg (by simpa using h)]
 
-/-- 複製階段一步（寫 y 當前位元到 w 後雙帶右移） -/
-theorem np_step_copy {x₀ xs rest : List Bool} (b : Bool) :
-      stepO npOp diagB
-        { q := 0, x := ofStr x₀, y := tapeAt xs (b :: rest), w := wCfgC xs } =
-      { q := 0, x := ofStr x₀, y := tapeAt (xs ++ [b]) rest, w := wCfgC (xs ++ [b]) } := by
-  rw [stepO_neQ (show ((0 : Nat) == npOp.qQ) = false from by
-    unfold npOp
-    decide)]
-  cases b <;>
-    simp [npOp, npProg, step, firstMatch, applyTrans, enabled, optMatch,
-          tapeAt, wCfgC, ofStr, rightMove, writeCell, moveTape, List.tail,
-          hd_nil_conj, hd_cons_conj, List.reverse_append, List.reverse_singleton,
-          List.reverse_nil, List.map_append, List.map_singleton, List.map_nil] <;>
-    (try (cases rest <;> simp [hd_nil_conj, hd_cons_conj]))
+-- 複製階段一步引理由下方 np_cp 提供；舊式（不移動 x 帶）已不適用。
 
 
 -- ═════════════ 10D. 並行計數鏈：以帶結構對（xsↄrest, ysↄxs）參數化 ═════════════
@@ -1054,53 +1055,650 @@ theorem leftMove_wAt3 (wl : List Sym) (c : Sym) (r : List Sym) :
 theorem rightMove_wAt3_nil : rightMove (wAt3 ([] : List Sym) none []) =
       wAt3 [none] (hd ([none] : List Sym)) ([] : List Sym) := rfl
 
--- x/y 帶與 w 帶的複製鏈：以自由對（xsxↄrestx, ysↄxs）歸納
-theorem runO_copy {x₀ y : List Bool} : ∀ (m : Nat) (xsx restx ys xs : List Bool),
-      xsx ++ restx = x₀ → ys ++ xs = y →
-      List.length xsx = m → List.length ys = m →
-      runO npOp diagB m (initConfig x₀ y) =
-        { q := 0, x := tapeAt xsx restx, y := tapeAt ys xs, w := wCfgC ys } := by
-  intro m
-  induction m with
+-- ═════════════ 15. 定案設計的最終鏈 ═════════════
+-- q0 同步走帶（x、y 讀頭同向右移）同時把 y 當前位元寫入 w；完成（雙空白）即
+-- |x| = |y| 已驗證並轉 q11；單邊空白即長度不符 → q4 拒絕。
+-- q11 只掃描 w 讀頭向左（條目不觸 x、y）；抵空白 → q13；q13 右移歸位 → q12 查詢。
+
+-- 基本列表引理
+theorem drop_eq_nil_len {α : Type} (n : Nat) (l : List α) (h : List.drop n l = []) :
+      List.length l ≤ n := by
+  induction n generalizing l with
   | zero =>
-      intro xsx restx ys xs hp hq hl0 hl1
-      have hx : xsx = [] := List.eq_nil_of_length_eq_zero hl0
-      have hy : ys = [] := List.eq_nil_of_length_eq_zero hl1
-      subst hx; subst hy
-      rw [← hp, ← hq]
-      simp [List.nil_append, runO, initConfig, ofStr_eq_tapeAt, wCfgC, tapeAt]
-  | succ m ih =>
-      intro xsx restx ys xs hp hq hl hl1
-      have hxe : xsx ≠ [] := by
-        intro h; subst h; simp at hl
-      have hye : ys ≠ [] := by
-        intro h; subst h; simp at hl1
-      obtain ⟨xsx', bx, hx'⟩ := exists_append_last xsx hxe
-      obtain ⟨ys', bb, hy'⟩ := exists_append_last ys hye
-      have hxsx : List.length xsx' = m := by
-        rw [hx'] at hl; rw [List.length_append] at hl
-        rw [List.length_singleton] at hl; omega
-      have hys : List.length ys' = m := by
-        rw [hy'] at hl1; rw [List.length_append] at hl1
-        rw [List.length_singleton] at hl1; omega
-      have hstep : runO npOp diagB (m+1) (initConfig x₀ y) =
-          stepO npOp diagB (runO npOp diagB m (initConfig x₀ y)) := rfl
-      have hp2 : xsx' ++ (bx :: restx) = x₀ := by
-        rw [hx'] at hp
-        simp at hp
-        exact hp
-      have hq2 : ys' ++ (bb :: xs) = y := by
-        rw [hy'] at hq
-        simp at hq
-        exact hq
-      rw [hstep, ih xsx' (bx :: restx) ys' (bb :: xs) hp2 hq2 hxsx hys]
-      · -- 本步過渡
-        have hne : ((0 : Nat) == npOp.qQ) = false := by decide
-        rw [stepO_neQ hne]
-        cases bb <;>
-          simp [npOp, npProg, step, firstMatch, applyTrans, enabled, optMatch,
-                tapeAt, wCfgC, hd_nil_conj, hd_cons_conj, rightMove, writeCell,
-                moveTape, List.tail, List.reverse_append, List.reverse_singleton,
-                List.reverse_nil, List.map_append, List.map_singleton,
-                List.map_nil] <;>
-          (try (cases restx <;> simp [hd_nil_conj, hd_cons_conj]))
+      rw [List.drop_zero] at h
+      subst h
+      simp
+  | succ n ih =>
+      cases l with
+  | nil => simp
+  | cons c r =>
+      rw [show List.drop (n + 1) (c :: r) = List.drop n r from by simp [List.drop]] at h
+      exact Nat.succ_le_succ (ih r h)
+
+theorem drop_len_self {α : Type} (l : List α) : List.drop (List.length l) l = [] := by
+  induction l with
+  | nil => rfl
+  | cons c r ih =>
+      show List.drop (r.length + 1) (c :: r) = _
+      rw [show List.drop (r.length + 1) (c :: r) = List.drop (r.length) r from by
+        simp [List.drop]]
+      exact ih
+
+theorem take_len_self {α : Type} (l : List α) : List.take (List.length l) l = l := by
+  induction l with
+  | nil => rfl
+  | cons c r ih =>
+      show List.take (r.length + 1) (c :: r) = _
+      rw [show List.take (r.length + 1) (c :: r) = c :: List.take (r.length) r from by
+        simp [List.take]]
+      rw [ih]
+
+theorem take_append_last_eq {α : Type} (A : List α) (b : α) (s : List α) :
+      List.take (List.length A + 1) (A ++ b :: s) = A ++ [b] := by
+  induction A with
+  | nil => rfl
+  | cons a r ih =>
+      rw [show List.take ((a :: r).length + 1) (a :: r ++ b :: s)
+            = a :: List.take (r.length + 1) (r ++ b :: s) from by
+              simp [List.length_cons, List.take]]
+      rw [ih, ← List.cons_append]
+
+theorem map_reverse_rev {α β : Type} (f : α → β) (l : List α) :
+      (l.reverse.map f).reverse = l.map f := by
+  induction l with
+  | nil => rfl
+  | cons a r ih =>
+      rw [List.reverse_cons, List.map_append, List.map_singleton, List.reverse_append,
+          List.reverse_singleton, ih]
+      simp
+
+theorem takeBits_map_some (l : List Bool) : takeBits (List.map some l) = l := by
+  induction l with
+  | nil => rfl
+  | cons a r ih =>
+      rw [show List.map some (a :: r) = some a :: List.map some r from rfl]
+      rw [show takeBits (some a :: List.map some r) = a :: takeBits (List.map some r) from rfl]
+      rw [ih]
+
+theorem takeBits_map_some_append_none (l : List Bool) :
+      takeBits (List.map some l ++ [none]) = l := by
+  induction l with
+  | nil => rfl
+  | cons a r ih =>
+      rw [List.map_cons, List.cons_append]
+      show takeBits (some a :: (List.map some r ++ [none])) = _
+      rw [show takeBits (some a :: (List.map some r ++ [none])) =
+            a :: takeBits (List.map some r ++ [none]) from rfl]
+      rw [ih]
+
+theorem takeBits_hd_tail (l : List Sym) : takeBits (hd l :: l.tail) = takeBits l := by
+  cases l with
+  | nil => rfl
+  | cons a r => rfl
+
+theorem drop_iter2 {α : Type} : ∀ (k : Nat) (l : List α),
+      List.drop (k + 1) l = (List.drop k l).tail := by
+  intro k
+  induction k with
+  | zero =>
+      intro l
+      cases l <;> simp [List.drop]
+  | succ k ih =>
+      intro l
+      cases l with
+      | nil => simp [List.drop]
+      | cons c r =>
+          rw [show List.drop (k + 1 + 1) (c :: r) = List.drop (k + 1) r from by simp [List.drop],
+              show List.drop (k + 1) (c :: r) = List.drop k r from by simp [List.drop]]
+          rw [ih r]
+
+-- w 鏈結構引理
+theorem wCfgC_left (xs : List Bool) : (wCfgC xs).left = List.map some (List.reverse xs) := rfl
+
+theorem wCfgL_left (xs : List Bool) : ∀ (k : Nat),
+      (wCfgL xs k).left = List.drop k (List.map some (List.reverse xs)) := by
+  intro k
+  induction k with
+  | zero => rw [show (wCfgL xs 0 : Tape) = wCfgC xs from rfl, wCfgC_left, List.drop_zero]
+  | succ k ih =>
+      rw [← leftMove_wCfgL]
+      show (leftMove (wCfgL xs k)).left = List.drop (k + 1) (List.map some (List.reverse xs))
+      rw [show (leftMove (wCfgL xs k)).left = (wCfgL xs k).left.tail from rfl]
+      rw [ih, ← drop_iter2]
+
+theorem hd_map_some_drop (xs : List Bool) (k : Nat) (hlt : k < List.length xs) :
+      ∃ (bit : Bool), hd (List.drop k (List.map some (List.reverse xs))) = some bit := by
+  obtain ⟨bit, r, hr⟩ : ∃ bit r, List.drop k (List.reverse xs) = bit :: r := by
+    refine List.exists_cons_of_ne_nil ?_
+    intro heq
+    have hle := drop_eq_nil_len k (List.reverse xs) heq
+    rw [List.length_reverse] at hle
+    omega
+  rw [show List.drop k (List.map some (List.reverse xs))
+        = List.map some (List.drop k (List.reverse xs)) from by rw [List.map_drop]]
+  rw [hr, List.map_cons]
+  exact ⟨bit, rfl⟩
+
+theorem cur_wCfgL_some (xs : List Bool) (k : Nat) (hlt : k < List.length xs) :
+      ∃ (bit : Bool), (wCfgL xs (k + 1)).cur = some bit := by
+  obtain ⟨bit, hhd⟩ : ∃ bit : Bool,
+      hd (List.drop k (List.map some (List.reverse xs))) = some bit := hd_map_some_drop xs k hlt
+  rw [← leftMove_wCfgL]
+  rw [show (leftMove (wCfgL xs k)).cur = hd (wCfgL xs k).left from rfl]
+  rw [wCfgL_left]
+  exact ⟨bit, hhd⟩
+
+theorem cur_wCfgL_none_fin (xs : List Bool) :
+      (wCfgL xs (List.length xs + 1)).cur = none := by
+  rw [← leftMove_wCfgL]
+  rw [show (leftMove (wCfgL xs (List.length xs))).cur =
+        hd (wCfgL xs (List.length xs)).left from rfl]
+  rw [wCfgL_left]
+  rw [show List.length xs = List.length (List.map some (List.reverse xs)) from by
+        rw [List.length_map, List.length_reverse]]
+  rw [drop_len_self]
+  exact (hd_nil_conj : hd ([] : List Sym) = none)
+
+theorem reverse_snoc_none (ys : List (Option Bool)) (sym : Option Bool) :
+    sym :: (List.reverse ys ++ [none]) = (List.reverse (ys ++ [sym])) ++ [none] := by
+  simp
+
+theorem wCfgR_chain (xs : List Bool) : ∀ (k : Nat), k ≤ List.length xs →
+      (wCfgL xs (k + 1)).right =
+        (List.take k (List.map some (List.reverse xs))).reverse ++ [none] := by
+  intro k
+  induction k with
+  | zero =>
+      intro hyp
+      rw [← leftMove_wCfgL]
+      show (leftMove (wCfgL xs 0)).right = _
+      rw [show (leftMove (wCfgL xs 0)).right = (wCfgL xs 0).cur :: (wCfgL xs 0).right from rfl]
+      show ((wCfgL xs 0).cur :: (wCfgL xs 0).right : List Sym) = _
+      simp [wCfgL, wCfgC]
+  | succ k ih =>
+      intro hyp
+      have hk : k ≤ List.length xs := by omega
+      rw [← leftMove_wCfgL]
+      show (leftMove (wCfgL xs (k + 1))).right = _
+      rw [show (leftMove (wCfgL xs (k + 1))).right =
+            (wCfgL xs (k + 1)).cur :: (wCfgL xs (k + 1)).right from rfl]
+      rw [ih hk]
+      have hcur : (wCfgL xs (k + 1)).cur =
+          hd (List.drop k (List.map some (List.reverse xs))) := by
+        rw [← leftMove_wCfgL]
+        show (leftMove (wCfgL xs k)).cur = _
+        rw [show (leftMove (wCfgL xs k)).cur = hd (wCfgL xs k).left from rfl]
+        rw [wCfgL_left]
+      rw [hcur]
+      obtain ⟨sym, s, hbs⟩ : ∃ sym s,
+          List.drop k (List.map some (List.reverse xs)) = sym :: s := by
+        refine List.exists_cons_of_ne_nil ?_
+        intro heq
+        have hlen := drop_eq_nil_len k (List.map some (List.reverse xs)) heq
+        rw [List.length_map, List.length_reverse] at hlen
+        omega
+      have hhd : hd (List.drop k (List.map some (List.reverse xs))) = sym :=
+        congrArg hd hbs
+      rw [hhd]
+      have hlenV : List.length (List.map some (List.reverse xs)) = List.length xs := by
+        rw [List.length_map, List.length_reverse]
+      have hlenA : List.length (List.take k (List.map some (List.reverse xs))) = k := by
+        rw [List.length_take, hlenV]
+        omega
+      have htake : List.take (k + 1) (List.map some (List.reverse xs))
+          = List.take k (List.map some (List.reverse xs)) ++ [sym] := by
+        conv =>
+          lhs
+          rw [show (k + 1) =
+                (List.take k (List.map some (List.reverse xs))).length + 1 from by rw [hlenA]]
+        conv =>
+          lhs
+          arg 2
+          rw [← List.take_append_drop k (List.map some (List.reverse xs))]
+        conv =>
+          lhs
+          rw [hbs]
+        rw [take_append_last_eq]
+      rw [htake, ← reverse_snoc_none]
+
+theorem wStr_fin (xs : List Bool) :
+      wStr (rightMove (wCfgL xs (List.length xs + 1))) = xs := by
+  unfold wStr
+  show takeBits ((rightMove (wCfgL xs (List.length xs + 1))).cur
+      :: (rightMove (wCfgL xs (List.length xs + 1))).right) = _
+  rw [show (rightMove (wCfgL xs (List.length xs + 1))).cur =
+        hd (wCfgL xs (List.length xs + 1)).right from rfl,
+      show (rightMove (wCfgL xs (List.length xs + 1))).right =
+        (wCfgL xs (List.length xs + 1)).right.tail from rfl]
+  rw [wCfgR_chain xs (List.length xs) (Nat.le_refl _)]
+  rw [takeBits_hd_tail]
+  have heqLen : List.length xs = List.length (List.map some (List.reverse xs)) := by
+    rw [List.length_map, List.length_reverse]
+  rw [heqLen, take_len_self]
+  rw [map_reverse_rev some xs]
+  exact takeBits_map_some_append_none xs
+
+-- 轉換匹配引理（展開計算）
+theorem np_cp {xp xr yp yr : List Bool} (b c : Bool) :
+      step npProg
+        { q := (0 : Nat), x := tapeAt xp (b :: xr), y := tapeAt yp (c :: yr), w := wCfgC yp } =
+      { q := (0 : Nat), x := tapeAt (xp ++ [b]) xr, y := tapeAt (yp ++ [c]) yr,
+        w := wCfgC (yp ++ [c]) } := by
+  cases b <;> cases c
+  · rw [step, show (firstMatch npProg
+          { q := (0 : Nat), x := tapeAt xp (false :: xr), y := tapeAt yp (false :: yr),
+            w := wCfgC yp }) = some (npProg[0]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, wCfgC]]
+    simp [applyTrans, npProg, moveTape, rightMove_tapeAt, rightMove_write_wCfgC]
+  · rw [step, show (firstMatch npProg
+          { q := (0 : Nat), x := tapeAt xp (false :: xr), y := tapeAt yp (true :: yr),
+            w := wCfgC yp }) = some (npProg[2]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, wCfgC]]
+    simp [applyTrans, npProg, moveTape, rightMove_tapeAt, rightMove_write_wCfgC]
+  · rw [step, show (firstMatch npProg
+          { q := (0 : Nat), x := tapeAt xp (true :: xr), y := tapeAt yp (false :: yr),
+            w := wCfgC yp }) = some (npProg[1]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, wCfgC]]
+    simp [applyTrans, npProg, moveTape, rightMove_tapeAt, rightMove_write_wCfgC]
+  · rw [step, show (firstMatch npProg
+          { q := (0 : Nat), x := tapeAt xp (true :: xr), y := tapeAt yp (true :: yr),
+            w := wCfgC yp }) = some (npProg[3]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, wCfgC]]
+    simp [applyTrans, npProg, moveTape, rightMove_tapeAt, rightMove_write_wCfgC]
+
+theorem np_xb {xp yp yr : List Bool} (b : Bool) :
+      step npProg
+        { q := (0 : Nat), x := tapeAt xp [], y := tapeAt yp (b :: yr), w := wCfgC yp } =
+      { q := (4 : Nat), x := tapeAt xp [], y := tapeAt yp (b :: yr), w := wCfgC yp } := by
+  cases b
+  · rw [step, show (firstMatch npProg
+          { q := (0 : Nat), x := tapeAt xp [], y := tapeAt yp (false :: yr), w := wCfgC yp })
+          = some (npProg[4]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, wCfgC]]
+    simp [applyTrans, npProg, moveTape]
+  · rw [step, show (firstMatch npProg
+          { q := (0 : Nat), x := tapeAt xp [], y := tapeAt yp (true :: yr), w := wCfgC yp })
+          = some (npProg[5]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, wCfgC]]
+    simp [applyTrans, npProg, moveTape]
+
+theorem np_bx {xp xr : List Bool} (b : Bool) (yp : List Bool) :
+      step npProg
+        { q := (0 : Nat), x := tapeAt xp (b :: xr), y := tapeAt yp [], w := wCfgC yp } =
+      { q := (4 : Nat), x := tapeAt xp (b :: xr), y := tapeAt yp [], w := wCfgC yp } := by
+  cases b
+  · rw [step, show (firstMatch npProg
+          { q := (0 : Nat), x := tapeAt xp (false :: xr), y := tapeAt yp [], w := wCfgC yp })
+          = some (npProg[6]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, wCfgC]]
+    simp [applyTrans, npProg, moveTape]
+  · rw [step, show (firstMatch npProg
+          { q := (0 : Nat), x := tapeAt xp (true :: xr), y := tapeAt yp [], w := wCfgC yp })
+          = some (npProg[7]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, wCfgC]]
+    simp [applyTrans, npProg, moveTape]
+
+theorem np_bb {xp yp : List Bool} :
+      step npProg
+        { q := (0 : Nat), x := tapeAt xp [], y := tapeAt yp [], w := wCfgC yp } =
+      { q := (11 : Nat), x := tapeAt xp [], y := tapeAt yp [], w := leftMove (wCfgC yp) } := by
+  rw [step, show (firstMatch npProg
+          { q := (0 : Nat), x := tapeAt xp [], y := tapeAt yp [], w := wCfgC yp })
+          = some (npProg[8]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, wCfgC]]
+  simp [applyTrans, npProg, moveTape]
+
+theorem np_walk {x₀ y₀ : List Bool} {w : Tape} (bit : Bool)
+      (hw : w.cur = some bit) :
+      step npProg
+        { q := (11 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := w } =
+      { q := (11 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := leftMove w } := by
+  rw [step]
+  cases bit
+  · rw [show (firstMatch npProg
+          { q := (11 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := w })
+          = some (npProg[9]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, hw]]
+    simp [applyTrans, npProg, moveTape]
+  · rw [show (firstMatch npProg
+          { q := (11 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := w })
+          = some (npProg[10]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, hw]]
+    simp [applyTrans, npProg, moveTape]
+
+theorem np_q11end {x₀ y₀ : List Bool} {w : Tape} (hw : w.cur = none) :
+      step npProg
+        { q := (11 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := w } =
+      { q := (13 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := w } := by
+  rw [step, show (firstMatch npProg
+          { q := (11 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := w }) =
+          some (npProg[11]) from by
+        simp [firstMatch, enabled, optMatch, npProg, tapeAt, hd, hw]]
+  simp [applyTrans, npProg, moveTape]
+
+theorem np_q13 (x₀ y₀ : List Bool) (w : Tape) :
+      step npProg { q := (13 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := w } =
+      { q := (12 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := rightMove w } := by
+  rw [step, show (firstMatch npProg
+          { q := (13 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := w })
+          = some (npProg[12]) from by
+        simp [firstMatch, enabled, optMatch, npProg]]
+  simp [applyTrans, npProg, moveTape]
+
+-- 同步複製鏈
+theorem runO_sync {x₀ y₀ : List Bool} :
+      ∀ (t : Nat) (xp xr yp yr : List Bool),
+      x₀ = xp ++ xr → y₀ = yp ++ yr →
+      List.length xp = t → List.length yp = t →
+      runO npOp diagB t (initConfig x₀ y₀) =
+        { q := (0 : Nat), x := tapeAt xp xr, y := tapeAt yp yr, w := wCfgC yp } := by
+  intro t xp xr yp yr hx hy hpq hpr
+  induction t generalizing xp xr yp yr with
+  | zero =>
+      have hxp : xp = [] := List.eq_nil_of_length_eq_zero hpq
+      have hyp : yp = [] := List.eq_nil_of_length_eq_zero hpr
+      subst hxp
+      subst hyp
+      rw [hx, hy]
+      unfold initConfig
+      rw [show ([] ++ xr : List Bool) = xr from rfl,
+          show ([] ++ yr : List Bool) = yr from rfl,
+          ofStr_eq_tapeAt, ofStr_eq_tapeAt,
+          show (ofStr [] : Tape) = wCfgC [] from by rw [ofStr_eq_tapeAt, wCfgC_eq]]
+      rfl
+  | succ t ih =>
+      obtain ⟨xs₁, b, hxp⟩ : ∃ xs₁ b, xp = xs₁ ++ [b] := by
+        refine exists_append_last xp ?_
+        intro heq
+        rw [heq, List.length_nil] at hpq
+        omega
+      obtain ⟨ys₁, c, hyp⟩ : ∃ ys₁ c, yp = ys₁ ++ [c] := by
+        refine exists_append_last yp ?_
+        intro heq
+        rw [heq, List.length_nil] at hpr
+        omega
+      have hsx : List.length xs₁ = t := by
+        rw [hxp] at hpq
+        rw [List.length_append, List.length_singleton] at hpq
+        omega
+      have hsy : List.length ys₁ = t := by
+        rw [hyp] at hpr
+        rw [List.length_append, List.length_singleton] at hpr
+        omega
+      have hx₂ : x₀ = xs₁ ++ ([b] ++ xr) := by
+        rw [hx, hxp, List.append_assoc]
+      have hy₂ : y₀ = ys₁ ++ ([c] ++ yr) := by
+        rw [hy, hyp, List.append_assoc]
+      rw [runO_succ _ _ _ _]
+      rw [ih xs₁ ([b] ++ xr) ys₁ ([c] ++ yr) hx₂ hy₂ hsx hsy]
+      rw [hxp, hyp]
+      rw [show ([b] ++ xr : List Bool) = b :: xr from rfl,
+          show ([c] ++ yr : List Bool) = c :: yr from rfl]
+      rw [stepO_neQ (show (({ q := (0 : Nat), x := tapeAt xs₁ (b :: xr), y := tapeAt ys₁ (c :: yr), w := wCfgC ys₁ } : Config).q == npOp.qQ) = false from by unfold npOp; exact rfl)]
+      rw [show (npOp.prog) = npProg from rfl]
+      exact np_cp b c
+
+-- 接受路徑鏈（假設 |x₀| = |y₀|）
+theorem runO_chainA {x₀ y₀ : List Bool} (hlen : List.length x₀ = List.length y₀) :
+      ∀ (k : Nat), k ≤ List.length y₀ →
+      runO npOp diagB (List.length y₀ + 1 + k) (initConfig x₀ y₀) =
+        { q := (11 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := wCfgL y₀ (k + 1) } := by
+  intro k
+  induction k with
+  | zero =>
+      intro hyp
+      rw [Nat.add_zero]
+      rw [runO_succ _ _ _ _]
+      rw [runO_sync _ x₀ [] y₀ [] (by rw [List.append_nil]) (by rw [List.append_nil])
+            (by rw [hlen]) (by rfl)]
+      rw [stepO_neQ (show (({ q := (0 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := wCfgC y₀ } : Config).q == npOp.qQ) = false from by unfold npOp; exact rfl)]
+      rw [show (npOp.prog) = npProg from rfl]
+      rw [np_bb]
+      rw [show (wCfgL y₀ (0 + 1) : Tape) = leftMove (wCfgC y₀) from rfl]
+  | succ k ih =>
+      intro hyp
+      obtain ⟨bit, hcur⟩ : ∃ (bit : Bool), (wCfgL y₀ (k + 1)).cur = some bit :=
+        cur_wCfgL_some y₀ k (by omega)
+      have hstep : runO npOp diagB ((List.length y₀ + 1) + (k + 1)) (initConfig x₀ y₀) =
+          stepO npOp diagB (runO npOp diagB ((List.length y₀ + 1) + k) (initConfig x₀ y₀)) := by
+        rw [← Nat.add_assoc (List.length y₀ + 1) k 1]
+        exact runO_succ _ _ _ _
+      rw [hstep, ih (by omega)]
+      rw [stepO_neQ (show (({ q := (11 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := wCfgL y₀ (k + 1) } : Config).q == npOp.qQ) = false from by unfold npOp; exact rfl)]
+      rw [show (npOp.prog) = npProg from rfl]
+      rw [np_walk bit hcur, leftMove_wCfgL]
+
+-- 完整接受路徑：到查詢結束
+theorem runO_accept {x₀ y₀ : List Bool} (hlen : List.length x₀ = List.length y₀) :
+      runO npOp diagB ((List.length y₀ + 1 + List.length y₀) + 3) (initConfig x₀ y₀) =
+        { q := (if (diagB y₀ = true) then (1 : Nat) else (4 : Nat)),
+          x := tapeAt x₀ [], y := tapeAt y₀ [],
+          w := rightMove (wCfgL y₀ (List.length y₀ + 1)) } := by
+  rw [runO_succ _ _ _ _, runO_succ _ _ _ _, runO_succ _ _ _ _]
+  rw [runO_chainA hlen (List.length y₀) (Nat.le_refl _)]
+  rw [stepO_neQ (show (({ q := (11 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := wCfgL y₀ (List.length y₀ + 1) } : Config).q == npOp.qQ) = false from by unfold npOp; exact rfl)]
+  rw [show (npOp.prog) = npProg from rfl,
+      np_q11end (cur_wCfgL_none_fin y₀)]
+  rw [stepO_neQ (show (({ q := (13 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := wCfgL y₀ (List.length y₀ + 1) } : Config).q == npOp.qQ) = false from by unfold npOp; exact rfl)]
+  rw [show (npOp.prog) = npProg from rfl, np_q13]
+  rw [stepO, if_pos (show (({ q := (12 : Nat), x := tapeAt x₀ [], y := tapeAt y₀ [], w := rightMove (wCfgL y₀ (List.length y₀ + 1)) } : Config).q == npOp.qQ) = true from by unfold npOp; exact rfl)]
+  rw [show (wStr (rightMove (wCfgL y₀ (List.length y₀ + 1)))) = y₀ from wStr_fin y₀]
+  rw [show (npOp.qT) = (1 : Nat) from rfl, show (npOp.qF) = (4 : Nat) from rfl]
+
+-- 全路徑停機
+theorem all_halt : ∀ (x y : List Bool), HaltedO npOp diagB
+      (runO npOp diagB (List.length x + List.length y + 9) (initConfig x y)) := by
+  intro x y
+  by_cases hlt : List.length x < List.length y
+  · obtain ⟨b, s, hd⟩ : ∃ b s, List.drop (List.length x) y = b :: s := by
+      refine List.exists_cons_of_ne_nil ?_
+      intro heq2
+      have hlen := drop_eq_nil_len (List.length x) y heq2
+      omega
+    obtain ⟨g, hg⟩ : ∃ g, List.length x + List.length y + 9 = (List.length x + 1) + g := ⟨List.length y + 8, by omega⟩
+    have hkey : runO npOp diagB (List.length x + 1) (initConfig x y) =
+        { q := (4 : Nat), x := tapeAt x [],
+          y := tapeAt (List.take (List.length x) y) (b :: s),
+          w := wCfgC (List.take (List.length x) y) } := by
+      rw [runO_succ _ _ _ _]
+      rw [runO_sync (List.length x) x [] (List.take (List.length x) y)
+            (List.drop (List.length x) y) (by rw [List.append_nil])
+            (by rw [List.take_append_drop]) (by rfl)
+            (by rw [List.length_take]; omega)]
+      rw [hd]
+      rw [stepO_neQ (show (({ q := (0 : Nat), x := tapeAt x [], y := tapeAt (List.take (List.length x) y) (b :: s), w := wCfgC (List.take (List.length x) y) } : Config).q == npOp.qQ) = false from by unfold npOp; exact rfl)]
+      rw [show (npOp.prog) = npProg from rfl, np_xb b]
+    have halt4 : HaltedO npOp diagB
+        (runO npOp diagB (List.length x + 1) (initConfig x y)) := by
+      rw [hkey]
+      exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+             by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+    rw [hg, runO_stall (List.length x + 1) g halt4]
+    exact halt4
+  by_cases hgt : List.length y < List.length x
+  · obtain ⟨b, s, hd⟩ : ∃ b s, List.drop (List.length y) x = b :: s := by
+      refine List.exists_cons_of_ne_nil ?_
+      intro heq2
+      have hlen := drop_eq_nil_len (List.length y) x heq2
+      omega
+    obtain ⟨g, hg⟩ : ∃ g, List.length x + List.length y + 9 = (List.length y + 1) + g := ⟨List.length x + 8, by omega⟩
+    have hkey : runO npOp diagB (List.length y + 1) (initConfig x y) =
+        { q := (4 : Nat), x := tapeAt (List.take (List.length y) x) (b :: s),
+          y := tapeAt y [], w := wCfgC y } := by
+      rw [runO_succ _ _ _ _]
+      rw [runO_sync (List.length y) (List.take (List.length y) x)
+            (List.drop (List.length y) x) y [] (by rw [List.take_append_drop])
+            (by rw [List.append_nil]) (by rw [List.length_take]; omega) (by rfl)]
+      rw [hd]
+      rw [stepO_neQ (show (({ q := (0 : Nat), x := tapeAt (List.take (List.length y) x) (b :: s), y := tapeAt y [], w := wCfgC y } : Config).q == npOp.qQ) = false from by unfold npOp; exact rfl)]
+      rw [show (npOp.prog) = npProg from rfl, np_bx b y]
+    have halt4 : HaltedO npOp diagB
+        (runO npOp diagB (List.length y + 1) (initConfig x y)) := by
+      rw [hkey]
+      exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+             by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+    rw [hg, runO_stall (List.length y + 1) g halt4]
+    exact halt4
+  · have heq : List.length x = List.length y := by omega
+    obtain ⟨g, hg⟩ : ∃ g,
+        List.length x + List.length y + 9 =
+          ((List.length y + 1 + List.length y) + 3) + g :=
+      ⟨5, by rw [← heq]; omega⟩
+    have hhalt : HaltedO npOp diagB
+        (runO npOp diagB ((List.length y + 1 + List.length y) + 3) (initConfig x y)) := by
+      rw [runO_accept heq]
+      by_cases hb : (diagB y = true)
+      · rw [hb]
+        exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+               by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+      · rw [bool_eq_false_of_ne_true hb]
+        exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+               by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+    have hcfg : runO npOp diagB (List.length x + List.length y + 9) (initConfig x y) =
+        { q := (if (diagB y = true) then (1 : Nat) else (4 : Nat)),
+          x := tapeAt x [], y := tapeAt y [],
+          w := rightMove (wCfgL y (List.length y + 1)) } := by
+      rw [hg, runO_stall _ _ hhalt]
+      exact runO_accept heq
+    rw [hcfg]
+    by_cases hb : (diagB y = true)
+    · rw [hb]
+      exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+             by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+    · rw [bool_eq_false_of_ne_true hb]
+      exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+             by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+
+-- 接受條件刻畫：L_len x = true ↔ 存在接受憑證
+theorem np_accept : ∀ x, L_len x = true ↔
+      ∃ y, y.length ≤ List.length x + 9 ∧
+        ((runO npOp diagB (List.length x + List.length y + 9) (initConfig x y)).q == (1 : Nat)) := by
+  intro x
+  refine Iff.intro ?_ ?_
+  ·
+      intro hL
+      have hex : ∃ w, List.length w = List.length x ∧ diagB w = true := by
+        rw [L_len] at hL
+        by_cases hc : (∃ w, List.length w = List.length x ∧ diagB w = true)
+        · exact hc
+        · exact absurd hL (by simp [hc])
+      obtain ⟨w, hwlen, hwtrue⟩ := hex
+      obtain ⟨g, hg⟩ : ∃ g, List.length x + List.length w + 9 =
+          ((List.length w + 1 + List.length w) + 3) + g :=
+        ⟨5, by rw [← hwlen]; omega⟩
+      have haltS : HaltedO npOp diagB
+          (runO npOp diagB ((List.length w + 1 + List.length w) + 3) (initConfig x w)) := by
+        rw [runO_accept hwlen.symm]
+        by_cases hb : (diagB w = true)
+        · rw [hb]
+          exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+                 by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+        · rw [bool_eq_false_of_ne_true hb]
+          exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+                 by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+      have acceptw : ((runO npOp diagB (List.length x + List.length w + 9)
+          (initConfig x w)).q == (1 : Nat)) := by
+        rw [hg, runO_stall ((List.length w + 1 + List.length w) + 3) g haltS]
+        rw [runO_accept hwlen.symm]
+        rw [hwtrue]
+        exact rfl
+      exact ⟨w, by rw [hwlen]; omega, acceptw⟩
+  ·
+      intro hhex
+      obtain ⟨y, _, hacc⟩ := hhex
+      by_cases hlt : List.length x < List.length y
+      · obtain ⟨b, s, hd⟩ : ∃ b s, List.drop (List.length x) y = b :: s := by
+          refine List.exists_cons_of_ne_nil ?_
+          intro heq2
+          have hlen := drop_eq_nil_len (List.length x) y heq2
+          omega
+        obtain ⟨g, hg⟩ : ∃ g, List.length x + List.length y + 9 = (List.length x + 1) + g := ⟨List.length y + 8, by omega⟩
+        have hkey : runO npOp diagB (List.length x + 1) (initConfig x y) =
+            { q := (4 : Nat), x := tapeAt x [],
+              y := tapeAt (List.take (List.length x) y) (b :: s),
+              w := wCfgC (List.take (List.length x) y) } := by
+          rw [runO_succ _ _ _ _]
+          rw [runO_sync (List.length x) x [] (List.take (List.length x) y)
+                (List.drop (List.length x) y) (by rw [List.append_nil])
+                (by rw [List.take_append_drop]) (by rfl)
+                (by rw [List.length_take]; omega)]
+          rw [hd]
+          rw [stepO_neQ (show (({ q := (0 : Nat), x := tapeAt x [], y := tapeAt (List.take (List.length x) y) (b :: s), w := wCfgC (List.take (List.length x) y) } : Config).q == npOp.qQ) = false from by unfold npOp; exact rfl)]
+          rw [show (npOp.prog) = npProg from rfl, np_xb b]
+        have halt4 : HaltedO npOp diagB
+            (runO npOp diagB (List.length x + 1) (initConfig x y)) := by
+          rw [hkey]
+          exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+                 by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+        rw [hg, runO_stall (List.length x + 1) g halt4] at hacc
+        rw [hkey] at hacc
+        rw [show (({ q := (4 : Nat), x := tapeAt x [], y := tapeAt (List.take (List.length x) y) (b :: s), w := wCfgC (List.take (List.length x) y) } : Config).q == (1 : Nat)) = false from rfl] at hacc
+        exact absurd hacc (by simp)
+      by_cases hgt : List.length y < List.length x
+      · obtain ⟨b, s, hd⟩ : ∃ b s, List.drop (List.length y) x = b :: s := by
+          refine List.exists_cons_of_ne_nil ?_
+          intro heq2
+          have hlen := drop_eq_nil_len (List.length y) x heq2
+          omega
+        obtain ⟨g, hg⟩ : ∃ g, List.length x + List.length y + 9 = (List.length y + 1) + g := ⟨List.length x + 8, by omega⟩
+        have hkey : runO npOp diagB (List.length y + 1) (initConfig x y) =
+            { q := (4 : Nat), x := tapeAt (List.take (List.length y) x) (b :: s),
+              y := tapeAt y [], w := wCfgC y } := by
+          rw [runO_succ _ _ _ _]
+          rw [runO_sync (List.length y) (List.take (List.length y) x)
+                (List.drop (List.length y) x) y [] (by rw [List.take_append_drop])
+                (by rw [List.append_nil]) (by rw [List.length_take]; omega) (by rfl)]
+          rw [hd]
+          rw [stepO_neQ (show (({ q := (0 : Nat), x := tapeAt (List.take (List.length y) x) (b :: s), y := tapeAt y [], w := wCfgC y } : Config).q == npOp.qQ) = false from by unfold npOp; exact rfl)]
+          rw [show (npOp.prog) = npProg from rfl, np_bx b y]
+        have halt4 : HaltedO npOp diagB
+            (runO npOp diagB (List.length y + 1) (initConfig x y)) := by
+          rw [hkey]
+          exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+                 by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+        rw [hg, runO_stall (List.length y + 1) g halt4] at hacc
+        rw [hkey] at hacc
+        rw [show (({ q := (4 : Nat), x := tapeAt (List.take (List.length y) x) (b :: s), y := tapeAt y [], w := wCfgC y } : Config).q == (1 : Nat)) = false from rfl] at hacc
+        exact absurd hacc (by simp)
+      · have heq : List.length x = List.length y := by omega
+        have hcfg : runO npOp diagB (List.length x + List.length y + 9) (initConfig x y) =
+            { q := (if (diagB y = true) then (1 : Nat) else (4 : Nat)),
+              x := tapeAt x [], y := tapeAt y [],
+              w := rightMove (wCfgL y (List.length y + 1)) } := by
+          obtain ⟨g, hg⟩ : ∃ g,
+              List.length x + List.length y + 9 =
+                ((List.length y + 1 + List.length y) + 3) + g :=
+            ⟨5, by rw [← heq]; omega⟩
+          have hhalt : HaltedO npOp diagB
+              (runO npOp diagB ((List.length y + 1 + List.length y) + 3) (initConfig x y)) := by
+            rw [runO_accept heq]
+            by_cases hb : (diagB y = true)
+            · rw [hb]
+              exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+                     by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+            · rw [bool_eq_false_of_ne_true hb]
+              exact ⟨by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg],
+                     by simp [HaltedO, npOp, firstMatch, enabled, optMatch, npProg]⟩
+          rw [hg, runO_stall _ _ hhalt]
+          exact runO_accept heq
+        rw [hcfg] at hacc
+        by_cases hb : (diagB y = true)
+        · rw [hb] at hacc
+          rw [L_len]
+          refine if_pos ⟨y, ?_, hb⟩
+          rw [← heq]
+        · rw [bool_eq_false_of_ne_true hb] at hacc
+          simp at hacc
+
+-- 主定理
+theorem inNP_diagB_Llen : InNP_rel diagB L_len :=
+  ⟨npOp, fun n => n + 9,
+    ⟨9, 1, fun n => show n + 9 ≤ 9 * n ^ 1 + 9 from by rw [Nat.pow_one]; omega⟩,
+    all_halt, np_accept⟩
+
+/-- **BGS 分離部分**：存在 oracle `B` 與語言 `L` 使 `L ∈ NP^B` 且 `L ∉ P^B` -/
+theorem BGS_separation : ∃ (B : Oracle) (L : Language), InNP_rel B L ∧ ¬ InP_rel B L :=
+  ⟨diagB, L_len, inNP_diagB_Llen, not_inP_diag⟩
+
+#print axioms PNPFrontier.BGS_separation
+

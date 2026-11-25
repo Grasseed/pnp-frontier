@@ -3,4 +3,6 @@ build/
 probe*.lean
 scratch_*.lean
 .restore_test*.lean
+NEXT_STEPS.md
+refs/
 .DS_Store

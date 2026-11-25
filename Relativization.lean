@@ -219,9 +219,8 @@ theorem queryLen_bound_init {op O x y n} :
 /-! 以下兩個命題是 BGS 的兩半，本檔先作為**待證目標**明確寫出（不使用 `sorry` 假設，
 只作為陳述；證明會由後面的對角化/tall-oracle 構造完成）。 -/
 
-/-- BGS 右半：存在 oracle `B` 與語言 `L`，`L ∈ NP^B` 但 `L ∉ P^B` -/
-def BGS_separation : Prop :=
-  ∃ (B : Oracle) (L : Language), InNP_rel B L ∧ ¬ InP_rel B L
+/- BGS 右半（∃ B L, InNP_rel B L ∧ ¬ InP_rel B L）已作為真實定理
+   `PNPFrontier.BGS_separation` 在 `OracleDiag.lean` 完成證明（本檔不再重複宣告）。 -/
 
 /-- BGS 左半：存在 oracle `A` 使 `NP^A ⊆ P^A` -/
 def BGS_collapsing : Prop :=
