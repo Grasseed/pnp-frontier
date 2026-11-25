@@ -1,0 +1,6 @@
+.lake/
+build/
+probe*.lean
+scratch_*.lean
+.restore_test*.lean
+.DS_Store
