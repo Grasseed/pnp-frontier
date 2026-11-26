@@ -866,8 +866,7 @@ theorem true_at_reject {s : Nat} (hrej : rejectEvent s) :
   exact valOf_true_mono (by omega : s + 1 ≤ nOf s + 1) (valOf_true_fresh hrej rfl)
 
 theorem not_inP_diag : ¬ InP_rel diagB L_len := by
-  rintro ⟨op, T, hT, hdec⟩
-  obtain ⟨c, k, hT⟩ := hT
+  rintro ⟨op, c, k, hdec⟩
   obtain ⟨s, hs⟩ : ∃ s : Nat, decodePairOf s = (op, c, k) := exists_decOPairNat (op, c, k)
   have hop : opOf s = op := by unfold opOf; rw [hs]
   have hcf : cOf s = c := by unfold cOf; rw [hs]
@@ -876,10 +875,10 @@ theorem not_inP_diag : ¬ InP_rel diagB L_len := by
     cases s with
     | zero => rfl
     | succ t => exact fuelOf'_succ t
-  have hgeo : T (nOf s) ≤ fuelOf' s := by
+  have hgeo : timeB c k (nOf s) ≤ fuelOf' s := by
     unfold fuelOf'
     rw [hfuelEq, fuelOf, hkf, hcf]
-    exact hT (nOf s)
+    exact Nat.le_of_eq rfl
   -- 對角化輸入：本階段預先產生的新字串（長度恰為 nOf s）
   have hclt : (condOf s).length < 2 ^ nOf s := by
     have hb := bnd_ge s
@@ -887,18 +886,18 @@ theorem not_inP_diag : ¬ InP_rel diagB L_len := by
     omega
   let xIn := freshStr (condOf s) (nOf s)
   have hlenIn : List.length xIn = nOf s := (freshStr_spec (nOf s) hclt).1
-  have hgeo2 : T (List.length xIn + List.length ([] : List Bool)) ≤ fuelOf' s := by
+  have hgeo2 : timeB c k (List.length xIn + List.length ([] : List Bool)) ≤ fuelOf' s := by
     rw [List.length_nil, Nat.add_zero, hlenIn]
     exact hgeo
   have hkey : (runPair s (stageOf' s)).1 =
       runO op diagB (fuelOf' s) (initConfig xIn []) := by
     rw [← hop, stage_runO]
   obtain ⟨hhalt, hacc⟩ := hdec xIn []
-  obtain ⟨g, hge⟩ : ∃ g, fuelOf' s = T (List.length xIn + List.length ([] : List Bool)) + g :=
-    ⟨fuelOf' s - T (List.length xIn + List.length ([] : List Bool)), by omega⟩
+  obtain ⟨g, hge⟩ : ∃ g, fuelOf' s = timeB c k (List.length xIn + List.length ([] : List Bool)) + g :=
+    ⟨fuelOf' s - timeB c k (List.length xIn + List.length ([] : List Bool)), by omega⟩
   have hstall : runO op diagB (fuelOf' s) (initConfig xIn []) =
-      runO op diagB (T (List.length xIn + List.length ([] : List Bool))) (initConfig xIn []) := by
-    rw [hge, runO_stall (T (List.length xIn + List.length ([] : List Bool))) g hhalt]
+      runO op diagB (timeB c k (List.length xIn + List.length ([] : List Bool))) (initConfig xIn []) := by
+    rw [hge, runO_stall (timeB c k (List.length xIn + List.length ([] : List Bool))) g hhalt]
   by_cases hq : (((runPair s (stageOf' s)).1.q == 1) = true)
   · rw [← hstall, ← hkey] at hacc
     rw [hq] at hacc
@@ -1571,9 +1570,20 @@ theorem all_halt : ∀ (x y : List Bool), HaltedO npOp diagB
 
 -- 接受條件刻畫：L_len x = true ↔ 存在接受憑證
 theorem np_accept : ∀ x, L_len x = true ↔
-      ∃ y, y.length ≤ List.length x + 9 ∧
-        ((runO npOp diagB (List.length x + List.length y + 9) (initConfig x y)).q == (1 : Nat)) := by
+      ∃ y, y.length ≤ timeB 9 1 x.length ∧
+        ((runO npOp diagB (timeB 9 1 (List.length x + List.length y)) (initConfig x y)).q == (1 : Nat)) := by
   intro x
+  -- 大界 = 小界：`all_halt` 於 `|x|+|y|+9` 停機，再多給時間不變（`runO_stall`）
+  have hconv {y : List Bool} : runO npOp diagB (timeB 9 1 (List.length x + List.length y))
+        (initConfig x y) =
+      runO npOp diagB (List.length x + List.length y + 9) (initConfig x y) := by
+    obtain ⟨g, hg⟩ : ∃ g, timeB 9 1 (List.length x + List.length y)
+        = (List.length x + List.length y + 9) + g :=
+      ⟨timeB 9 1 (List.length x + List.length y) - (List.length x + List.length y + 9), by
+        have : List.length x + List.length y + 9 ≤ timeB 9 1 (List.length x + List.length y) := by
+          unfold timeB; rw [Nat.pow_one]; omega
+        omega⟩
+    rw [hg, runO_stall _ _ (all_halt x y)]
   refine Iff.intro ?_ ?_
   ·
       intro hL
@@ -1602,10 +1612,12 @@ theorem np_accept : ∀ x, L_len x = true ↔
         rw [runO_accept hwlen.symm]
         rw [hwtrue]
         exact rfl
-      exact ⟨w, by rw [hwlen]; omega, acceptw⟩
+      exact ⟨w, by rw [hwlen]; unfold timeB; rw [Nat.pow_one]; omega,
+        by rw [hconv]; exact acceptw⟩
   ·
       intro hhex
       obtain ⟨y, _, hacc⟩ := hhex
+      rw [hconv] at hacc
       by_cases hlt : List.length x < List.length y
       · obtain ⟨b, s, hd⟩ : ∃ b s, List.drop (List.length x) y = b :: s := by
           refine List.exists_cons_of_ne_nil ?_
@@ -1692,9 +1704,17 @@ theorem np_accept : ∀ x, L_len x = true ↔
 
 -- 主定理
 theorem inNP_diagB_Llen : InNP_rel diagB L_len :=
-  ⟨npOp, fun n => n + 9,
-    ⟨9, 1, fun n => show n + 9 ≤ 9 * n ^ 1 + 9 from by rw [Nat.pow_one]; omega⟩,
-    all_halt, np_accept⟩
+  ⟨npOp, 9, 1, by
+      intro x y
+      obtain ⟨g, hg⟩ : ∃ g, timeB 9 1 (List.length x + List.length y) =
+          (List.length x + List.length y + 9) + g :=
+        ⟨timeB 9 1 (List.length x + List.length y) - (List.length x + List.length y + 9), by
+          have : List.length x + List.length y + 9 ≤ timeB 9 1 (List.length x + List.length y) := by
+            unfold timeB; rw [Nat.pow_one]; omega
+          omega⟩
+      rw [hg, runO_stall _ _ (all_halt x y)]
+      exact all_halt x y,
+      np_accept⟩
 
 /-- **BGS 分離部分**：存在 oracle `B` 與語言 `L` 使 `L ∈ NP^B` 且 `L ∉ P^B` -/
 theorem BGS_separation : ∃ (B : Oracle) (L : Language), InNP_rel B L ∧ ¬ InP_rel B L :=

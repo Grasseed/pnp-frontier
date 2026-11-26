@@ -69,17 +69,22 @@ theorem inP2R_compl {R : Rel} (h : InP2R R) : InP2R (fun x y => !R x y) := by
 
 -- ─────────── 2. 量化字首與層級定義 ───────────
 
+/-- 顯式多項式界函數 `c * n ^ k + c`（避免不可計算 `T` 漏洞） -/
+def polyB (c k n : Nat) : Nat := c * n ^ k + c
+
+theorem poly_polyB (c k : Nat) : Poly (polyB c k) := ⟨c, k, fun _ => Nat.le_refl _⟩
+
 /-- `PHRel pref R`：`pref : List Bool` 為量化字首（`true` = ∃、`false` = ∀），
 底層由 `InP2R` 判定；新增量化把 witness 拼接到 certificate 帶末段（`y ⧢ z`），
-範圍由多項式界控制。 -/
+範圍由顯式多項式界 `polyB c k` 控制。 -/
 def PHRel : List Bool → Rel → Prop
   | [], R => InP2R R
   | true :: pref, R =>
-      ∃ (S : Rel) (T : Nat → Nat), Poly T ∧ PHRel pref S ∧
-        ∀ x y, R x y = true ↔ ∃ z, z.length ≤ T (x.length + y.length) ∧ S x (y ++ z) = true
+      ∃ (S : Rel) (c k : Nat), PHRel pref S ∧
+        ∀ x y, R x y = true ↔ ∃ z, z.length ≤ polyB c k (x.length + y.length) ∧ S x (y ++ z) = true
   | false :: pref, R =>
-      ∃ (S : Rel) (T : Nat → Nat), Poly T ∧ PHRel pref S ∧
-        ∀ x y, R x y = true ↔ ∀ z, z.length ≤ T (x.length + y.length) → S x (y ++ z) = true
+      ∃ (S : Rel) (c k : Nat), PHRel pref S ∧
+        ∀ x y, R x y = true ↔ ∀ z, z.length ≤ polyB c k (x.length + y.length) → S x (y ++ z) = true
 
 /-- 第 `k` 層：存在長度為 `k` 的量化字首 -/
 def InPHs : Nat → Rel → Prop
@@ -90,9 +95,9 @@ def InPHs : Nat → Rel → Prop
 /-- `existsClosed` 對應教科書中「把拼接後的 certificate 放回唯讀帶，再用 P = NP 吸收
    存在量化」；`blankY` 是「忽略 certificate 帶」的有限控制構造。 -/
 structure PHModel where
-  existsClosed : ∀ (S : Rel) (T : Nat → Nat), Poly T → InP2R S →
+  existsClosed : ∀ (S : Rel) (c k : Nat), InP2R S →
       ∃ (R : Rel), InP2R R ∧
-        ∀ x y, R x y = true ↔ ∃ z, z.length ≤ T (x.length + y.length) ∧ S x (y ++ z) = true
+        ∀ x y, R x y = true ↔ ∃ z, z.length ≤ polyB c k (x.length + y.length) ∧ S x (y ++ z) = true
   blankY : ∀ (R : Rel), InP2R R →
       ∃ (p : Program) (T : Nat → Nat), Poly T ∧ DecidesOn p (fun x => R x []) T
 
@@ -122,15 +127,15 @@ theorem ph_rel_collapse (w : PHModel) :
       ∀ (pref : List Bool) (R : Rel), PHRel pref R → InP2R R
   | [], R, h => h
   | true :: pref, R, h => by
-        obtain ⟨S, T, hT, hS, hchar⟩ := h
+        obtain ⟨S, c, k, hS, hchar⟩ := h
         obtain ⟨R₁, hR₁, hchar₁⟩ :=
-          w.existsClosed S T hT (ph_rel_collapse w pref S hS)
+          w.existsClosed S c k (ph_rel_collapse w pref S hS)
         exact inP2R_congr (fun x y => Iff.trans (hchar₁ x y) (Iff.symm (hchar x y))) hR₁
   | false :: pref, R, h => by
-        obtain ⟨S, T, hT, hS, hchar⟩ := h
+        obtain ⟨S, c, k, hS, hchar⟩ := h
         have ihS : InP2R S := ph_rel_collapse w pref S hS
         obtain ⟨R₁, hR₁, hchar₁⟩ :=
-          w.existsClosed (fun u v => !S u v) T hT (inP2R_compl ihS)
+          w.existsClosed (fun u v => !S u v) c k (inP2R_compl ihS)
         have hneg : InP2R (fun x y => !R₁ x y) := inP2R_compl hR₁
         refine inP2R_congr (fun x y => ?_) hneg
         refine Iff.trans bool_not_true (Iff.trans (iff_not (hchar₁ x y)) ?_)

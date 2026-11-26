@@ -5,5 +5,5 @@ package pnp_frontier
 
 @[default_target]
 lean_lib PnpFrontier where
-  roots := #[`Core, `Closure, `Reductions, `Hierarchy, `Frontier, `SatReductions, `PolyHierarchy, `Relativization, `OracleEncode, `FinCount, `OracleDiag]
+  roots := #[`Core, `Closure, `Reductions, `Hierarchy, `Frontier, `SatReductions, `PolyHierarchy, `Relativization, `OracleEncode, `FinCount, `OracleDiag, `OracleCollapse, `TapeOps]
   leanOptions := #[⟨`linter.unusedSimpArgs, false⟩]

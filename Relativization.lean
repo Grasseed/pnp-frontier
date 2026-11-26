@@ -85,32 +85,68 @@ theorem runO_stall {op O c} (m k : Nat) (h : HaltedO op O (runO op O m c)) :
 
 -- ─────────── 3. 相對化類別 ───────────
 
-/-- 相對化判定：在時間界 `T` 內停機並判定 `L`（certificate 帶內容任意） -/
-def DecidesRelO (op : OracleProgram) (O : Oracle) (L : Language) (T : Nat → Nat) : Prop :=
-  ∀ x y, HaltedO op O (runO op O (T (x.length + y.length)) (initConfig x y)) ∧
-    ((runO op O (T (x.length + y.length)) (initConfig x y)).q == 1) = L x
+-- /-- 相對化判定：在時間界 `T` 內停機並判定 `L`（certificate 帶內容任意） -/
+-- def DecidesRelO (op : OracleProgram) (O : Oracle) (L : Language) (T : Nat → Nat) : Prop :=
+--   ∀ x y, HaltedO op O (runO op O (T (x.length + y.length)) (initConfig x y)) ∧
+--     ((runO op O (T (x.length + y.length)) (initConfig x y)).q == 1) = L x
+
+-- def InP_rel (O : Oracle) (L : Language) : Prop :=
+--   ∃ op T, Poly T ∧ DecidesRelO op O L T
+
+-- def InNP_rel (O : Oracle) (L : Language) : Prop :=
+--   ∃ op T, Poly T ∧
+--     (∀ x y, HaltedO op O (runO op O (T (x.length + y.length)) (initConfig x y))) ∧
+--       (∀ x, L x = true ↔ ∃ y, y.length ≤ T x.length ∧
+--         ((runO op O (T (x.length + y.length)) (initConfig x y)).q == 1))
+
+/-- **標準教科書的顯式多項式時間界**：`timeB c k n = c·n^k + c`。
+    原先以 `∃ T, Poly T` 量化「任意古典多項式界」的定義是**非均勻**的偷渡
+    （`Poly T` 只給存在性參數，允許 T 依賴 L），會使 `BGS_collapsing` 在該定義下為假；
+    此處改用機器自身可硬編碼的顯式參數 `(c,k)`（正是 `OracleEncode.decOPairOf`
+    滿像列舉的索引形態）。 -/
+def timeB (c k : Nat) : Nat → Nat := fun n => c * n ^ k + c
+
+/-- 時間界的單調性：增大 `(c,k)` 只是放大時間界（`runO_stall` 保证多給的時間無害） -/
+theorem timeB_mono {c k c' k' : Nat} (h : ∀ n, timeB c k n ≤ timeB c' k' n) {
+      op : OracleProgram} {O : Oracle} {x y : List Bool}
+      (m : Nat) (h0 : HaltedO op O (runO op O (timeB c k (x.length + y.length))
+        (initConfig x y))) :
+      HaltedO op O (runO op O (timeB c' k' (x.length + y.length)) (initConfig x y)) := by
+  obtain ⟨g, hg⟩ : ∃ g, timeB c' k' (x.length + y.length) =
+      timeB c k (x.length + y.length) + g :=
+    ⟨timeB c' k' (x.length + y.length) - timeB c k (x.length + y.length), by
+      have := h (x.length + y.length); omega⟩
+  rw [hg, runO_stall _ g h0]
+  exact h0
+
+/-- 相對化判定（顯式界）：在 `timeB c k` 境內停機並判定 `L`（certificate 帶內容任意） -/
+def DecidesRelO (op : OracleProgram) (O : Oracle) (L : Language) (c k : Nat) : Prop :=
+  ∀ x y, HaltedO op O (runO op O (timeB c k (x.length + y.length)) (initConfig x y)) ∧
+    ((runO op O (timeB c k (x.length + y.length)) (initConfig x y)).q == 1) = L x
 
 def InP_rel (O : Oracle) (L : Language) : Prop :=
-  ∃ op T, Poly T ∧ DecidesRelO op O L T
+  ∃ op c k, DecidesRelO op O L c k
 
 def InNP_rel (O : Oracle) (L : Language) : Prop :=
-  ∃ op T, Poly T ∧
-    (∀ x y, HaltedO op O (runO op O (T (x.length + y.length)) (initConfig x y))) ∧
-      (∀ x, L x = true ↔ ∃ y, y.length ≤ T x.length ∧
-        ((runO op O (T (x.length + y.length)) (initConfig x y)).q == 1))
+  ∃ op c k,
+    (∀ x y, HaltedO op O (runO op O (timeB c k (x.length + y.length)) (initConfig x y))) ∧
+      (∀ x, L x = true ↔ ∃ y, y.length ≤ timeB c k x.length ∧
+        ((runO op O (timeB c k (x.length + y.length)) (initConfig x y)).q == 1))
 
 -- ─────────── 4. 真實定理：P^O ⊆ NP^O ───────────
 
 theorem p_subset_np_rel : ∀ (O : Oracle) (L : Language), InP_rel O L → InNP_rel O L := by
-  intro O L ⟨op, T, hT, hdec⟩
-  refine ⟨op, T, hT, fun x y => (hdec x y).1, ?_⟩
+  intro O L ⟨op, c, k, hdec⟩
+  refine ⟨op, c, k, fun x y => (hdec x y).1, ?_⟩
   intro x
-  refine Iff.intro (fun hLx => ⟨[], by simp, ?_⟩) (fun ⟨y, _, hacc⟩ => ?_)
+  refine Iff.intro (fun hLx => ⟨[], by simp [timeB], ?_⟩) (fun ⟨y, _, hacc⟩ => ?_)
   · have key := (hdec x []).2
-    cases hb : ((runO op O (T (x.length + List.length ([] : List Bool))) (initConfig x [])).q == 1)
+    cases hb : ((runO op O (timeB c k (x.length + List.length ([] : List Bool)))
+        (initConfig x [])).q == 1)
       <;> simp_all
   · have key := (hdec x y).2
-    cases hb : ((runO op O (T (x.length + y.length)) (initConfig x y)).q == 1) <;> simp_all
+    cases hb : ((runO op O (timeB c k (x.length + y.length)) (initConfig x y)).q == 1)
+      <;> simp_all
 
 -- ─────────── 5. 接到 `Frontier.OracleWorld` / `BGS_Theorem` ───────────
 
